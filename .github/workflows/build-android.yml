@@ -1,0 +1,54 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: 4.4.1
+
+jobs:
+  export-android:
+    name: Export APK
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.4.1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unpack project
+        run: |
+          if [ -f ArcherHuntGodot.zip ]; then
+            python3 -c "import zipfile; zipfile.ZipFile('ArcherHuntGodot.zip').extractall('.')"
+          fi
+          ls -la
+
+      - name: Setup Godot templates and Android settings
+        run: |
+          mkdir -v -p ~/.local/share/godot/export_templates/
+          mkdir -v -p ~/.config/
+          mv /root/.config/godot ~/.config/godot
+          mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+
+      - name: Find project
+        run: |
+          FOUND=$(find . -name project.godot -not -path './.git/*' | head -n 1)
+          if [ -z "$FOUND" ]; then echo "project.godot NOT FOUND in repository"; exit 1; fi
+          echo "PROJ=$(dirname "$FOUND")" >> $GITHUB_ENV
+
+      - name: Import project
+        run: godot --headless --verbose --path "$PROJ" --import || true
+
+      - name: Export APK
+        run: |
+          mkdir -v -p "$GITHUB_WORKSPACE/build"
+          godot --headless --verbose --path "$PROJ" --export-debug "Android" "$GITHUB_WORKSPACE/build/ArcherHunt.apk"
+          ls -la "$GITHUB_WORKSPACE/build"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArcherHunt-Android
+          path: build/ArcherHunt.apk
